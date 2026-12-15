@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stop Sign Demo</title>
+<style>
+  :root {
+    --bg: #fcfcfb; --panel: #ffffff; --ink: #0b0b0b; --muted: #52514e; --line: #e4e3df;
+    --blue: #2a78d6; --orange: #eb6834; --amber: #eda100; --gray: #8a8984; --lane: #eef4fc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1a1a19; --panel: #232322; --ink: #f0efec; --muted: #c3c2b7; --line: #383835;
+      --blue: #3987e5; --orange: #d95926; --amber: #c98500; --gray: #8a8984; --lane: #1f2a38;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 1600px; margin: 0 auto; padding: 12px 16px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  :root { --stage-h: min(56vh, 520px); }
+  .stage { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .below { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 900px) { .stage, .below { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .media { display: flex; align-items: center; justify-content: center; height: var(--stage-h); padding: 8px; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; border-radius: 8px; display: block; }
+  .novideo { width: 100%; height: 100%; border-radius: 8px; display: grid; place-items: center;
+             background: var(--lane); color: var(--muted); text-align: center; padding: 16px; }
+  .plotcard { display: flex; flex-direction: column; height: var(--stage-h); }
+  canvas { width: 100%; flex: 1; min-height: 0; display: block; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+  .controls label { color: var(--muted); }
+  input[type=number] { width: 88px; padding: 4px 6px; font: inherit; border: 1px solid var(--line);
+                       border-radius: 6px; background: var(--bg); color: var(--ink); }
+  button { font: inherit; font-size: 14px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .clock { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--muted); }
+  .latest { font-size: 18px; font-weight: 600; min-height: 46px; margin-bottom: 6px; }
+  .latest small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+  .logtitle { font-size: 13px; color: var(--muted); font-weight: 600; }
+  ul.log { list-style: none; padding: 0; margin: 6px 0 0; max-height: 220px; overflow-y: auto; }
+  ul.log li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 13px; font-weight: 600; color: #fff; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .role { display: inline-block; font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 6px;
+          border: 1px solid var(--line); background: var(--panel); margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div><h1>Did the cyclist stop?</h1><div class="sub" id="sub"></div></div>
+    <div class="role" id="role"></div>
+  </header>
+  <div class="stage">
+    <div class="card media">
+      <video id="video" controls playsinline hidden></video>
+      <div class="novideo" id="novideo">Choose this trial's video below, or press “Play data only”.</div>
+    </div>
+    <div class="card plotcard">
+      <div class="latest" id="latest">Waiting for a road user…<small>The detector decides when each pass ends.</small></div>
+      <canvas id="plot"></canvas>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--blue)"></span>sensor reading</span>
+        <span><span class="sw" style="background:var(--gray)"></span>fixed background (removed)</span>
+        <span><span class="sw" style="background:var(--lane)"></span>bike lane (15–150 cm)</span>
+        <span><span class="sw" style="background:var(--orange)"></span>flat within 1.5 cm</span>
+      </div>
+    </div>
+  </div>
+  <div class="below">
+    <div class="card">
+      <div class="controls">
+        <label>Video <input type="file" id="file" accept="video/*"></label>
+        <button id="dataBtn">Play data only</button>
+        <button id="restartBtn">Restart</button>
+        <span class="clock" id="clock"></span>
+      </div>
+      <div class="controls">
+        <span id="syncInfo"></span>
+        <label>Sync wave in video at <input type="number" id="vsync" step="0.1"> s</label>
+        <button id="markBtn">Use current video time</button>
+      </div>
+      <div class="controls">
+        <label>Offset (sensor − video) <input type="number" id="offset" step="0.05" value="0"> s</label>
+        <button data-nudge="-0.1">−0.1 s</button><button data-nudge="0.1">+0.1 s</button>
+      </div>
+      <div class="note" id="foot"></div>
+    </div>
+    <div class="card">
+      <div class="logtitle">All verdicts so far</div>
+      <ul class="log" id="log"></ul>
+    </div>
+  </div>
+</main>
+<script>
+const D = {"file": "road trial 9 stop sign.csv", "recorded": "2026-11-07T17:13:53-08:00", "role": "Development data: the detector was tuned on this file", "duration": 59.85, "readings": [[26.151, 101.2, 0], [26.2, 98.6, 0], [26.25, 95.0, 0], [26.3, 92.9, 0], [26.35, 94.6, 0], [26.4, 92.0, 0], [26.45, 91.7, 0], [26.5, 90.7, 0], [26.55, 90.6, 0], [26.6, 92.7, 0], [26.65, 90.9, 0], [26.7, 91.4, 0], [26.75, 83.5, 0], [26.8, 91.6, 0], [26.85, 73.8, 0], [26.9, 71.6, 0], [26.95, 81.4, 0], [27.0, 60.2, 0], [27.05, 83.7, 0], [27.1, 61.8, 0], [27.15, 59.8, 0], [27.2, 59.8, 0], [27.25, 59.4, 0], [27.3, 59.4, 0], [27.35, 59.8, 0], [27.4, 59.8, 0], [27.45, 59.8, 0], [27.5, 61.1, 0], [27.55, 61.5, 0], [27.6, 60.7, 0], [27.65, 61.7, 0], [27.7, 56.7, 0], [27.75, 56.4, 0], [27.8, 57.7, 0], [27.85, 65.5, 0], [27.9, 82.6, 0], [27.95, 86.4, 0], [28.0, 87.3, 0], [28.05, 87.0, 0], [28.1, 93.1, 0], [31.85, 58.5, 0], [43.7, 118.8, 0], [43.75, 117.4, 0], [43.8, 117.2, 0], [43.85, 116.6, 0], [43.9, 115.9, 0], [43.95, 101.2, 0], [44.0, 99.0, 0], [44.05, 99.7, 0], [44.1, 98.8, 0], [44.15, 99.7, 0], [44.2, 110.2, 0], [44.25, 110.5, 0], [44.3, 115.5, 0], [44.35, 116.1, 0]], "passes": [{"start": 26.151, "end": 28.15, "median": 82.0, "in_view": 2.0, "still": 0, "runs": [], "verdict": "NO STOP", "baseline": "NO STOP"}, {"start": 43.7, "end": 44.4, "median": 113.0, "in_view": 0.7, "still": 0, "runs": [], "verdict": "NO STOP", "baseline": "NO STOP"}], "ignored": [{"kind": "stray echo", "start": 31.85, "median": 58.5}], "sync_sensor": null, "frozen": "d3972fa5", "dwell": 2.5, "baseline": 3.6, "lane": [15, 150]};
+const $ = id => document.getElementById(id);
+const video = $("video"), canvas = $("plot"), ctx = canvas.getContext("2d");
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL = { "STOPPED": "--orange", "PROBABLE STOP": "--amber", "NO STOP": "--blue", "STATIONARY OBJECT": "--gray" };
+const TEXT = p => ({
+  "STOPPED": `STOPPED — still ${p.still.toFixed(1)} s (verified)`,
+  "PROBABLE STOP": `PROBABLE STOP — ${p.in_view.toFixed(1)} s in view, steady distance`,
+  "NO STOP": `NO STOP — ${p.in_view.toFixed(1)} s in view`,
+  "STATIONARY OBJECT": `STATIONARY OBJECT — not counted`,
+}[p.verdict]);
+
+$("sub").textContent = `${D.file} · recorded ${D.recorded} · frozen v3 (${D.frozen}) · ` +
+  `probable stop ≥ ${D.dwell} s · baseline stop ≥ ${D.baseline} s`;
+$("role").textContent = D.role;
+$("foot").textContent = `${D.passes.length} pass(es) in this file. Ignored: ` +
+  (D.ignored.length ? D.ignored.map(i => `${i.kind} at ${i.start.toFixed(1)} s`).join(", ") : "nothing") +
+  ". Predictions come only from the sensor CSV.";
+$("syncInfo").textContent = D.sync_sensor !== null
+  ? `Sync wave in sensor data at ${D.sync_sensor.toFixed(2)} s.` : "No sync wave in this CSV: set the offset directly.";
+if (D.sync_sensor === null) { $("vsync").disabled = true; $("markBtn").disabled = true; }
+
+let offset = 0, mode = "none", dataT = 0, dataLast = null, playing = false;
+const setOffset = v => { offset = Math.round(v * 100) / 100; $("offset").value = offset; draw(); };
+$("offset").oninput = e => { offset = parseFloat(e.target.value) || 0; draw(); };
+$("vsync").oninput = e => { const v = parseFloat(e.target.value); if (!isNaN(v)) setOffset(D.sync_sensor - v); };
+$("markBtn").onclick = () => { $("vsync").value = video.currentTime.toFixed(2); setOffset(D.sync_sensor - video.currentTime); };
+document.querySelectorAll("[data-nudge]").forEach(b => b.onclick = () => setOffset(offset + parseFloat(b.dataset.nudge)));
+
+$("file").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  video.src = URL.createObjectURL(f); video.hidden = false; $("novideo").hidden = true; mode = "video";
+};
+video.onerror = () => { $("novideo").hidden = false; video.hidden = true;
+  $("novideo").textContent = "This browser can't play that video format. Try Safari, or use “Play data only”."; };
+$("dataBtn").onclick = () => {
+  if (mode !== "data") { mode = "data"; video.pause(); dataT = Math.max(0, dataT); }
+  playing = !playing; dataLast = null; $("dataBtn").textContent = playing ? "Pause data" : "Play data only";
+};
+$("restartBtn").onclick = () => { if (mode === "video") video.currentTime = 0; else { dataT = 0; dataLast = null; } shown = -1; };
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault();
+    if (mode === "video") video.paused ? video.play() : video.pause(); else $("dataBtn").click(); }
+});
+
+function now() { return mode === "video" ? video.currentTime + offset : dataT; }
+
+let shown = -1;
+function updateLog(t) {
+  const done = D.passes.filter(p => p.end <= t);
+  if (done.length === shown) return;
+  shown = done.length;
+  $("log").innerHTML = done.slice().reverse().map(p =>
+    `<li><span class="tag" style="background:${css(COL[p.verdict])}">${p.verdict}</span>
+     ${p.start.toFixed(1)}–${p.end.toFixed(1)} s · ${p.median.toFixed(0)} cm<br>
+     <span style="color:var(--muted)">${TEXT(p)} · baseline: ${p.baseline.toLowerCase()}</span></li>`).join("");
+  const last = done[done.length - 1];
+  $("latest").innerHTML = last
+    ? `<span style="color:${css(COL[last.verdict])}">${TEXT(last)}</span><small>Baseline (time only): ${last.baseline.toLowerCase()}</small>`
+    : `Waiting for a road user…<small>The detector decides when each pass ends.</small>`;
+}
+
+function draw() {
+  const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
+  if (canvas.width !== W * dpr || canvas.height !== H * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const t = now(), span = 20, x0 = t - span * 0.8, x1 = t + span * 0.2;
+  const ymax = Math.min(400, Math.max(200, Math.ceil(Math.max(0, ...D.readings.map(r => r[1] < 380 ? r[1] : 0)) / 50) * 50));
+  const L = 48, R = 12, T = 16, B = 30;
+  const X = s => L + (s - x0) / (x1 - x0) * (W - L - R), Y = d => T + d / ymax * (H - T - B);
+  ctx.font = "12px -apple-system, sans-serif";
+  ctx.fillStyle = css("--lane"); ctx.fillRect(L, Y(D.lane[0]), W - L - R, Y(D.lane[1]) - Y(D.lane[0]));
+  ctx.strokeStyle = css("--line"); ctx.fillStyle = css("--muted"); ctx.lineWidth = 1;
+  for (let d = 0; d <= ymax; d += 50) { ctx.beginPath(); ctx.moveTo(L, Y(d)); ctx.lineTo(W - R, Y(d)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText(d, L - 6, Y(d) + 4); }
+  ctx.textAlign = "center";
+  for (let s = Math.ceil(x0 / 2) * 2; s <= x1; s += 2) if (s >= 0) ctx.fillText(s, X(s), H - 10);
+  ctx.save(); ctx.translate(12, T + (H - T - B) / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText("distance from sensor (cm)", 0, 0); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(L, 0, W - L - R, H - B + 4); ctx.clip();
+  for (const p of D.passes) {
+    if (p.start > t || p.end < x0) continue;
+    const done = p.end <= t, e = Math.min(p.end, t);
+    ctx.globalAlpha = done ? 0.22 : 0.10; ctx.fillStyle = done ? css(COL[p.verdict]) : css("--muted");
+    ctx.fillRect(X(p.start), T, X(e) - X(p.start), H - T - B);
+    ctx.globalAlpha = 0.35; ctx.fillStyle = css("--orange");
+    for (const [a, b] of p.runs) if (a <= t) ctx.fillRect(X(a), Y(p.median) - 14, X(Math.min(b, t)) - X(a), 28);
+    ctx.globalAlpha = 1;
+    if (done) { ctx.fillStyle = css(COL[p.verdict]); ctx.font = "bold 13px -apple-system, sans-serif";
+      ctx.textAlign = "left"; ctx.fillText(p.verdict, X(p.start) + 4, T + 16); ctx.font = "12px -apple-system, sans-serif"; }
+  }
+  for (const [s, d, bg] of D.readings) {
+    if (s > t || s < x0) continue;
+    ctx.fillStyle = bg ? css("--gray") : css("--blue"); ctx.globalAlpha = bg ? 0.5 : 1;
+    ctx.beginPath(); ctx.arc(X(s), Y(Math.min(d, ymax)), bg ? 2 : 3.2, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.restore();
+  ctx.strokeStyle = css("--ink"); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(t), T); ctx.lineTo(X(t), H - B); ctx.stroke();
+  ctx.fillStyle = css("--ink"); ctx.textAlign = "center"; ctx.fillText("now", X(t), 10);
+  $("clock").textContent = `sensor time ${Math.max(0, t).toFixed(1)} s / ${D.duration.toFixed(0)} s`;
+  updateLog(t);
+}
+
+function loop(ts) {
+  if (mode === "data" && playing) {
+    if (dataLast !== null) dataT = Math.min(D.duration, dataT + (ts - dataLast) / 1000);
+    dataLast = ts;
+  }
+  draw(); requestAnimationFrame(loop);
+}
+window.addEventListener("resize", draw);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

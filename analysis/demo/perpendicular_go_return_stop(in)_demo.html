@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stop Sign Demo</title>
+<style>
+  :root {
+    --bg: #fcfcfb; --panel: #ffffff; --ink: #0b0b0b; --muted: #52514e; --line: #e4e3df;
+    --blue: #2a78d6; --orange: #eb6834; --amber: #eda100; --gray: #8a8984; --lane: #eef4fc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1a1a19; --panel: #232322; --ink: #f0efec; --muted: #c3c2b7; --line: #383835;
+      --blue: #3987e5; --orange: #d95926; --amber: #c98500; --gray: #8a8984; --lane: #1f2a38;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 1600px; margin: 0 auto; padding: 12px 16px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  :root { --stage-h: min(56vh, 520px); }
+  .stage { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .below { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 900px) { .stage, .below { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .media { display: flex; align-items: center; justify-content: center; height: var(--stage-h); padding: 8px; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; border-radius: 8px; display: block; }
+  .novideo { width: 100%; height: 100%; border-radius: 8px; display: grid; place-items: center;
+             background: var(--lane); color: var(--muted); text-align: center; padding: 16px; }
+  .plotcard { display: flex; flex-direction: column; height: var(--stage-h); }
+  canvas { width: 100%; flex: 1; min-height: 0; display: block; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+  .controls label { color: var(--muted); }
+  input[type=number] { width: 88px; padding: 4px 6px; font: inherit; border: 1px solid var(--line);
+                       border-radius: 6px; background: var(--bg); color: var(--ink); }
+  button { font: inherit; font-size: 14px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .clock { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--muted); }
+  .latest { font-size: 18px; font-weight: 600; min-height: 46px; margin-bottom: 6px; }
+  .latest small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+  .logtitle { font-size: 13px; color: var(--muted); font-weight: 600; }
+  ul.log { list-style: none; padding: 0; margin: 6px 0 0; max-height: 220px; overflow-y: auto; }
+  ul.log li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 13px; font-weight: 600; color: #fff; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .role { display: inline-block; font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 6px;
+          border: 1px solid var(--line); background: var(--panel); margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div><h1>Did the cyclist stop?</h1><div class="sub" id="sub"></div></div>
+    <div class="role" id="role"></div>
+  </header>
+  <div class="stage">
+    <div class="card media">
+      <video id="video" controls playsinline hidden></video>
+      <div class="novideo" id="novideo">Choose this trial's video below, or press “Play data only”.</div>
+    </div>
+    <div class="card plotcard">
+      <div class="latest" id="latest">Waiting for a road user…<small>The detector decides when each pass ends.</small></div>
+      <canvas id="plot"></canvas>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--blue)"></span>sensor reading</span>
+        <span><span class="sw" style="background:var(--gray)"></span>fixed background (removed)</span>
+        <span><span class="sw" style="background:var(--lane)"></span>bike lane (15–150 cm)</span>
+        <span><span class="sw" style="background:var(--orange)"></span>flat within 1.5 cm</span>
+      </div>
+    </div>
+  </div>
+  <div class="below">
+    <div class="card">
+      <div class="controls">
+        <label>Video <input type="file" id="file" accept="video/*"></label>
+        <button id="dataBtn">Play data only</button>
+        <button id="restartBtn">Restart</button>
+        <span class="clock" id="clock"></span>
+      </div>
+      <div class="controls">
+        <span id="syncInfo"></span>
+        <label>Sync wave in video at <input type="number" id="vsync" step="0.1"> s</label>
+        <button id="markBtn">Use current video time</button>
+      </div>
+      <div class="controls">
+        <label>Offset (sensor − video) <input type="number" id="offset" step="0.05" value="0"> s</label>
+        <button data-nudge="-0.1">−0.1 s</button><button data-nudge="0.1">+0.1 s</button>
+      </div>
+      <div class="note" id="foot"></div>
+    </div>
+    <div class="card">
+      <div class="logtitle">All verdicts so far</div>
+      <ul class="log" id="log"></ul>
+    </div>
+  </div>
+</main>
+<script>
+const D = {"file": "perpendicular go return stop(in).csv", "recorded": "2026-10-28T19:44:21-07:00", "role": "Development data: the detector was tuned on this file", "duration": 59.15, "readings": [[7.05, 62.1, 0], [7.1, 58.3, 0], [7.15, 56.0, 0], [7.2, 56.4, 0], [7.25, 56.7, 0], [7.3, 56.6, 0], [7.35, 59.9, 0], [7.4, 56.4, 0], [7.45, 56.2, 0], [7.5, 56.4, 0], [7.55, 56.5, 0], [7.6, 56.4, 0], [7.65, 55.7, 0], [7.7, 56.7, 0], [7.75, 57.4, 0], [7.8, 61.8, 0], [7.85, 66.4, 0], [27.6, 103.0, 0], [27.65, 105.6, 0], [27.7, 104.7, 0], [27.75, 100.5, 0], [27.8, 100.4, 0], [27.85, 101.1, 0], [27.9, 101.2, 0], [27.95, 101.1, 0], [28.0, 100.3, 0], [28.05, 113.8, 0], [28.1, 101.9, 0], [28.15, 107.3, 0], [28.2, 108.8, 0], [28.25, 113.0, 0], [28.3, 123.3, 0], [28.35, 116.5, 0], [28.4, 109.2, 0], [28.45, 95.5, 0], [28.5, 104.1, 0], [28.55, 110.8, 0], [28.6, 112.7, 0], [28.65, 113.1, 0], [28.7, 112.5, 0], [28.75, 115.4, 0], [28.9, 114.9, 0], [28.95, 115.6, 0], [29.0, 122.8, 0], [41.45, 56.7, 0], [41.5, 49.9, 0], [41.65, 51.2, 0], [41.7, 42.9, 0], [41.75, 42.2, 0], [41.8, 42.4, 0], [41.85, 42.7, 0], [41.9, 42.0, 0], [41.95, 42.7, 0], [42.0, 41.7, 0], [42.05, 43.9, 0], [42.1, 44.3, 0], [42.15, 42.9, 0], [42.2, 42.9, 0], [42.25, 45.5, 0], [42.3, 46.4, 0], [42.35, 48.6, 0], [42.4, 43.1, 0], [42.45, 42.9, 0], [42.5, 43.7, 0], [42.65, 43.3, 0], [42.7, 42.9, 0], [42.75, 43.1, 0], [42.8, 43.1, 0], [42.85, 45.3, 0], [42.9, 43.1, 0], [42.95, 43.1, 0], [43.0, 43.1, 0], [43.05, 43.1, 0], [43.1, 43.1, 0], [43.15, 43.1, 0], [43.2, 43.1, 0], [43.25, 43.1, 0], [43.301, 43.1, 0], [43.35, 43.1, 0], [43.4, 43.1, 0], [43.45, 42.7, 0], [43.5, 43.1, 0], [43.55, 42.7, 0], [43.6, 43.1, 0], [43.65, 43.1, 0], [43.7, 43.1, 0], [43.75, 48.0, 0], [43.8, 44.9, 0], [43.85, 44.5, 0], [43.9, 44.9, 0], [43.95, 43.1, 0], [44.0, 43.1, 0], [44.05, 43.1, 0], [44.1, 43.1, 0], [44.15, 43.1, 0], [44.2, 43.1, 0], [44.25, 43.1, 0], [44.3, 43.1, 0], [44.35, 44.9, 0], [44.4, 44.9, 0], [44.45, 44.9, 0], [44.5, 45.3, 0], [44.75, 46.8, 0], [44.8, 46.3, 0], [44.85, 46.7, 0], [44.9, 46.7, 0], [44.95, 47.2, 0], [45.0, 46.8, 0], [45.05, 46.8, 0], [45.1, 46.8, 0], [45.15, 47.2, 0], [45.2, 47.1, 0], [45.25, 46.7, 0], [45.3, 46.8, 0], [45.35, 46.3, 0], [45.4, 45.9, 0], [45.45, 45.9, 0], [45.5, 45.9, 0], [45.55, 46.3, 0], [45.6, 46.3, 0], [45.65, 46.3, 0], [45.7, 46.3, 0], [45.75, 46.3, 0], [45.8, 46.3, 0], [45.85, 46.3, 0], [45.9, 46.8, 0], [45.95, 46.4, 0], [46.0, 46.3, 0], [46.05, 46.3, 0], [46.1, 46.3, 0], [46.15, 46.3, 0], [46.2, 46.3, 0], [46.25, 46.8, 0], [46.3, 46.8, 0], [46.35, 46.4, 0], [46.4, 46.3, 0], [46.55, 43.9, 0], [46.6, 43.5, 0], [46.65, 45.7, 0], [46.7, 44.9, 0], [46.75, 49.7, 0], [46.9, 44.1, 0], [46.95, 43.3, 0], [47.0, 42.4, 0], [47.05, 43.5, 0], [47.1, 42.2, 0], [47.15, 42.7, 0], [47.2, 42.7, 0], [47.25, 42.7, 0], [47.3, 43.1, 0], [47.35, 43.7, 0], [47.4, 43.3, 0], [47.45, 42.4, 0], [47.5, 42.4, 0], [47.55, 42.9, 0], [47.6, 42.5, 0], [47.65, 42.4, 0], [47.7, 43.3, 0], [47.75, 43.7, 0], [47.8, 43.7, 0], [47.85, 43.3, 0], [47.9, 42.4, 0], [47.95, 42.5, 0], [48.0, 42.4, 0], [48.05, 42.4, 0], [48.1, 42.4, 0], [48.15, 42.4, 0], [48.2, 42.4, 0], [48.25, 42.4, 0], [48.3, 42.4, 0], [48.35, 42.4, 0], [48.4, 42.4, 0], [48.45, 42.4, 0], [48.5, 42.4, 0], [48.55, 42.5, 0], [48.6, 42.9, 0], [48.65, 42.9, 0], [48.7, 42.9, 0], [48.75, 42.9, 0], [48.8, 42.9, 0], [48.85, 42.9, 0], [48.9, 42.9, 0], [48.95, 42.9, 0], [49.0, 42.9, 0], [49.05, 42.9, 0], [49.1, 43.9, 0], [49.15, 43.5, 0], [49.2, 43.5, 0], [49.25, 43.5, 0], [49.3, 43.5, 0], [49.35, 43.5, 0], [49.4, 43.5, 0], [49.45, 43.9, 0], [49.5, 43.9, 0], [49.55, 43.9, 0], [49.6, 43.5, 0], [49.65, 43.5, 0], [49.701, 43.1, 0], [49.75, 42.7, 0], [49.8, 42.7, 0], [49.85, 42.7, 0], [49.9, 42.7, 0], [49.95, 42.7, 0], [50.0, 42.7, 0], [50.05, 43.1, 0], [50.1, 43.1, 0], [50.15, 44.1, 0], [50.2, 43.3, 0], [50.25, 42.9, 0], [50.3, 43.3, 0], [50.35, 43.7, 0], [50.4, 43.1, 0], [50.45, 42.7, 0], [50.5, 44.3, 0], [50.55, 42.4, 0], [50.6, 42.4, 0], [50.65, 42.4, 0], [50.7, 42.9, 0], [50.75, 42.9, 0], [50.8, 43.5, 0], [50.85, 43.1, 0], [50.9, 43.1, 0], [50.95, 44.3, 0], [51.0, 42.9, 0], [51.05, 41.7, 0], [51.1, 42.2, 0], [51.15, 42.7, 0], [51.2, 42.0, 0], [51.25, 42.2, 0], [51.3, 42.4, 0], [51.45, 47.4, 0], [51.5, 47.6, 0], [51.65, 50.9, 0], [51.7, 62.8, 0], [51.75, 49.9, 0], [51.8, 46.5, 0], [51.85, 46.1, 0], [51.9, 45.9, 0], [51.95, 50.4, 0], [52.0, 39.4, 0], [52.05, 49.7, 0], [52.1, 51.6, 0], [52.15, 47.8, 0], [52.2, 48.2, 0], [52.25, 48.2, 0], [52.3, 48.4, 0], [52.35, 50.4, 0], [52.4, 50.7, 0], [52.45, 48.9, 0], [52.5, 50.4, 0], [52.55, 51.7, 0], [52.6, 54.1, 0]], "passes": [{"start": 7.05, "end": 7.9, "median": 56.6, "in_view": 0.85, "still": 0, "runs": [], "verdict": "NO STOP", "baseline": "NO STOP"}, {"start": 27.6, "end": 29.05, "median": 108.8, "in_view": 1.45, "still": 0, "runs": [], "verdict": "NO STOP", "baseline": "NO STOP"}, {"start": 41.45, "end": 52.65, "median": 43.3, "in_view": 11.2, "still": 3.5, "runs": [[42.9, 43.75], [44.75, 46.45], [46.95, 50.5]], "verdict": "STOPPED", "baseline": "STOP"}], "ignored": [], "sync_sensor": null, "frozen": "d3972fa5", "dwell": 2.5, "baseline": 3.6, "lane": [15, 150], "video": "../Videos/perpendicular go return stop.MOV", "offset": -4.5};
+const $ = id => document.getElementById(id);
+const video = $("video"), canvas = $("plot"), ctx = canvas.getContext("2d");
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL = { "STOPPED": "--orange", "PROBABLE STOP": "--amber", "NO STOP": "--blue", "STATIONARY OBJECT": "--gray" };
+const TEXT = p => ({
+  "STOPPED": `STOPPED — still ${p.still.toFixed(1)} s (verified)`,
+  "PROBABLE STOP": `PROBABLE STOP — ${p.in_view.toFixed(1)} s in view, steady distance`,
+  "NO STOP": `NO STOP — ${p.in_view.toFixed(1)} s in view`,
+  "STATIONARY OBJECT": `STATIONARY OBJECT — not counted`,
+}[p.verdict]);
+
+$("sub").textContent = `${D.file} · recorded ${D.recorded} · frozen v3 (${D.frozen}) · ` +
+  `probable stop ≥ ${D.dwell} s · baseline stop ≥ ${D.baseline} s`;
+$("role").textContent = D.role;
+$("foot").textContent = `${D.passes.length} pass(es) in this file. Ignored: ` +
+  (D.ignored.length ? D.ignored.map(i => `${i.kind} at ${i.start.toFixed(1)} s`).join(", ") : "nothing") +
+  ". Predictions come only from the sensor CSV.";
+$("syncInfo").textContent = D.sync_sensor !== null
+  ? `Sync wave in sensor data at ${D.sync_sensor.toFixed(2)} s.` : "No sync wave in this CSV: set the offset directly.";
+if (D.sync_sensor === null) { $("vsync").disabled = true; $("markBtn").disabled = true; }
+
+let offset = 0, mode = "none", dataT = 0, dataLast = null, playing = false;
+const setOffset = v => { offset = Math.round(v * 100) / 100; $("offset").value = offset; draw(); };
+$("offset").oninput = e => { offset = parseFloat(e.target.value) || 0; draw(); };
+$("vsync").oninput = e => { const v = parseFloat(e.target.value); if (!isNaN(v)) setOffset(D.sync_sensor - v); };
+$("markBtn").onclick = () => { $("vsync").value = video.currentTime.toFixed(2); setOffset(D.sync_sensor - video.currentTime); };
+document.querySelectorAll("[data-nudge]").forEach(b => b.onclick = () => setOffset(offset + parseFloat(b.dataset.nudge)));
+
+$("file").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  video.src = URL.createObjectURL(f); video.hidden = false; $("novideo").hidden = true; mode = "video";
+};
+video.onerror = () => { $("novideo").hidden = false; video.hidden = true;
+  $("novideo").textContent = "This browser can't play that video format. Try Safari, or use “Play data only”."; };
+$("dataBtn").onclick = () => {
+  if (mode !== "data") { mode = "data"; video.pause(); dataT = Math.max(0, dataT); }
+  playing = !playing; dataLast = null; $("dataBtn").textContent = playing ? "Pause data" : "Play data only";
+};
+$("restartBtn").onclick = () => { if (mode === "video") video.currentTime = 0; else { dataT = 0; dataLast = null; } shown = -1; };
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault();
+    if (mode === "video") video.paused ? video.play() : video.pause(); else $("dataBtn").click(); }
+});
+
+function now() { return mode === "video" ? video.currentTime + offset : dataT; }
+
+let shown = -1;
+function updateLog(t) {
+  const done = D.passes.filter(p => p.end <= t);
+  if (done.length === shown) return;
+  shown = done.length;
+  $("log").innerHTML = done.slice().reverse().map(p =>
+    `<li><span class="tag" style="background:${css(COL[p.verdict])}">${p.verdict}</span>
+     ${p.start.toFixed(1)}–${p.end.toFixed(1)} s · ${p.median.toFixed(0)} cm<br>
+     <span style="color:var(--muted)">${TEXT(p)} · baseline: ${p.baseline.toLowerCase()}</span></li>`).join("");
+  const last = done[done.length - 1];
+  $("latest").innerHTML = last
+    ? `<span style="color:${css(COL[last.verdict])}">${TEXT(last)}</span><small>Baseline (time only): ${last.baseline.toLowerCase()}</small>`
+    : `Waiting for a road user…<small>The detector decides when each pass ends.</small>`;
+}
+
+function draw() {
+  const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
+  if (canvas.width !== W * dpr || canvas.height !== H * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const t = now(), span = 20, x0 = t - span * 0.8, x1 = t + span * 0.2;
+  const ymax = Math.min(400, Math.max(200, Math.ceil(Math.max(0, ...D.readings.map(r => r[1] < 380 ? r[1] : 0)) / 50) * 50));
+  const L = 48, R = 12, T = 16, B = 30;
+  const X = s => L + (s - x0) / (x1 - x0) * (W - L - R), Y = d => T + d / ymax * (H - T - B);
+  ctx.font = "12px -apple-system, sans-serif";
+  ctx.fillStyle = css("--lane"); ctx.fillRect(L, Y(D.lane[0]), W - L - R, Y(D.lane[1]) - Y(D.lane[0]));
+  ctx.strokeStyle = css("--line"); ctx.fillStyle = css("--muted"); ctx.lineWidth = 1;
+  for (let d = 0; d <= ymax; d += 50) { ctx.beginPath(); ctx.moveTo(L, Y(d)); ctx.lineTo(W - R, Y(d)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText(d, L - 6, Y(d) + 4); }
+  ctx.textAlign = "center";
+  for (let s = Math.ceil(x0 / 2) * 2; s <= x1; s += 2) if (s >= 0) ctx.fillText(s, X(s), H - 10);
+  ctx.save(); ctx.translate(12, T + (H - T - B) / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText("distance from sensor (cm)", 0, 0); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(L, 0, W - L - R, H - B + 4); ctx.clip();
+  for (const p of D.passes) {
+    if (p.start > t || p.end < x0) continue;
+    const done = p.end <= t, e = Math.min(p.end, t);
+    ctx.globalAlpha = done ? 0.22 : 0.10; ctx.fillStyle = done ? css(COL[p.verdict]) : css("--muted");
+    ctx.fillRect(X(p.start), T, X(e) - X(p.start), H - T - B);
+    ctx.globalAlpha = 0.35; ctx.fillStyle = css("--orange");
+    for (const [a, b] of p.runs) if (a <= t) ctx.fillRect(X(a), Y(p.median) - 14, X(Math.min(b, t)) - X(a), 28);
+    ctx.globalAlpha = 1;
+    if (done) { ctx.fillStyle = css(COL[p.verdict]); ctx.font = "bold 13px -apple-system, sans-serif";
+      ctx.textAlign = "left"; ctx.fillText(p.verdict, X(p.start) + 4, T + 16); ctx.font = "12px -apple-system, sans-serif"; }
+  }
+  for (const [s, d, bg] of D.readings) {
+    if (s > t || s < x0) continue;
+    ctx.fillStyle = bg ? css("--gray") : css("--blue"); ctx.globalAlpha = bg ? 0.5 : 1;
+    ctx.beginPath(); ctx.arc(X(s), Y(Math.min(d, ymax)), bg ? 2 : 3.2, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.restore();
+  ctx.strokeStyle = css("--ink"); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(t), T); ctx.lineTo(X(t), H - B); ctx.stroke();
+  ctx.fillStyle = css("--ink"); ctx.textAlign = "center"; ctx.fillText("now", X(t), 10);
+  $("clock").textContent = `sensor time ${Math.max(0, t).toFixed(1)} s / ${D.duration.toFixed(0)} s`;
+  updateLog(t);
+}
+
+function loop(ts) {
+  if (mode === "data" && playing) {
+    if (dataLast !== null) dataT = Math.min(D.duration, dataT + (ts - dataLast) / 1000);
+    dataLast = ts;
+  }
+  draw(); requestAnimationFrame(loop);
+}
+if (D.offset !== null && D.offset !== undefined) setOffset(D.offset);
+if (D.video) {
+  video.src = encodeURI(D.video); video.hidden = false; $("novideo").hidden = true; mode = "video";
+  $("file").parentElement.title = "Preloaded: " + D.video;
+}
+window.addEventListener("resize", draw);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

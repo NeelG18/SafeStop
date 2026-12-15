@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stop Sign Demo</title>
+<style>
+  :root {
+    --bg: #fcfcfb; --panel: #ffffff; --ink: #0b0b0b; --muted: #52514e; --line: #e4e3df;
+    --blue: #2a78d6; --orange: #eb6834; --amber: #eda100; --gray: #8a8984; --lane: #eef4fc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1a1a19; --panel: #232322; --ink: #f0efec; --muted: #c3c2b7; --line: #383835;
+      --blue: #3987e5; --orange: #d95926; --amber: #c98500; --gray: #8a8984; --lane: #1f2a38;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 1600px; margin: 0 auto; padding: 12px 16px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  :root { --stage-h: min(56vh, 520px); }
+  .stage { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .below { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 900px) { .stage, .below { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .media { display: flex; align-items: center; justify-content: center; height: var(--stage-h); padding: 8px; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; border-radius: 8px; display: block; }
+  .novideo { width: 100%; height: 100%; border-radius: 8px; display: grid; place-items: center;
+             background: var(--lane); color: var(--muted); text-align: center; padding: 16px; }
+  .plotcard { display: flex; flex-direction: column; height: var(--stage-h); }
+  canvas { width: 100%; flex: 1; min-height: 0; display: block; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 8px; font-size: 14px; }
+  .controls label { color: var(--muted); }
+  input[type=number] { width: 88px; padding: 4px 6px; font: inherit; border: 1px solid var(--line);
+                       border-radius: 6px; background: var(--bg); color: var(--ink); }
+  button { font: inherit; font-size: 14px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .clock { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--muted); }
+  .latest { font-size: 18px; font-weight: 600; min-height: 46px; margin-bottom: 6px; }
+  .latest small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+  .logtitle { font-size: 13px; color: var(--muted); font-weight: 600; }
+  ul.log { list-style: none; padding: 0; margin: 6px 0 0; max-height: 220px; overflow-y: auto; }
+  ul.log li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 13px; font-weight: 600; color: #fff; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .role { display: inline-block; font-size: 14px; font-weight: 600; padding: 3px 10px; border-radius: 6px;
+          border: 1px solid var(--line); background: var(--panel); margin-bottom: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div><h1>Did the cyclist stop?</h1><div class="sub" id="sub"></div></div>
+    <div class="role" id="role"></div>
+  </header>
+  <div class="stage">
+    <div class="card media">
+      <video id="video" controls playsinline hidden></video>
+      <div class="novideo" id="novideo">Choose this trial's video below, or press “Play data only”.</div>
+    </div>
+    <div class="card plotcard">
+      <div class="latest" id="latest">Waiting for a road user…<small>The detector decides when each pass ends.</small></div>
+      <canvas id="plot"></canvas>
+      <div class="legend">
+        <span><span class="sw" style="background:var(--blue)"></span>sensor reading</span>
+        <span><span class="sw" style="background:var(--gray)"></span>fixed background (removed)</span>
+        <span><span class="sw" style="background:var(--lane)"></span>bike lane (15–150 cm)</span>
+        <span><span class="sw" style="background:var(--orange)"></span>flat within 1.5 cm</span>
+      </div>
+    </div>
+  </div>
+  <div class="below">
+    <div class="card">
+      <div class="controls">
+        <label>Video <input type="file" id="file" accept="video/*"></label>
+        <button id="dataBtn">Play data only</button>
+        <button id="restartBtn">Restart</button>
+        <span class="clock" id="clock"></span>
+      </div>
+      <div class="controls">
+        <span id="syncInfo"></span>
+        <label>Sync wave in video at <input type="number" id="vsync" step="0.1"> s</label>
+        <button id="markBtn">Use current video time</button>
+      </div>
+      <div class="controls">
+        <label>Offset (sensor − video) <input type="number" id="offset" step="0.05" value="0"> s</label>
+        <button data-nudge="-0.1">−0.1 s</button><button data-nudge="0.1">+0.1 s</button>
+      </div>
+      <div class="note" id="foot"></div>
+    </div>
+    <div class="card">
+      <div class="logtitle">All verdicts so far</div>
+      <ul class="log" id="log"></ul>
+    </div>
+  </div>
+</main>
+<script>
+const D = {"file": "road trial 7 stop sign.csv", "recorded": "2026-11-07T17:04:22-08:00", "role": "Test data: never used for tuning", "duration": 59.85, "readings": [[0.05, 61.2, 1], [0.2, 60.8, 1], [0.55, 60.8, 1], [0.7, 60.4, 1], [0.85, 60.4, 1], [0.9, 61.6, 1], [1.05, 60.8, 1], [1.2, 60.4, 1], [1.25, 60.8, 1], [1.3, 60.8, 1], [1.35, 60.3, 1], [1.4, 60.8, 1], [1.45, 60.8, 1], [1.701, 60.3, 1], [1.75, 60.8, 1], [1.8, 60.8, 1], [1.95, 60.8, 1], [2.0, 60.8, 1], [2.15, 60.8, 1], [2.4, 60.3, 1], [2.45, 60.8, 1], [2.5, 60.3, 1], [2.75, 60.4, 1], [2.8, 59.9, 1], [3.05, 61.6, 1], [3.1, 60.8, 1], [3.15, 113.5, 0], [3.2, 60.8, 1], [3.25, 60.8, 1], [3.4, 59.9, 1], [3.45, 60.8, 1], [3.7, 60.8, 1], [3.85, 60.3, 1], [4.0, 60.3, 1], [4.05, 60.4, 1], [4.1, 59.9, 1], [4.15, 60.8, 1], [4.2, 60.8, 1], [4.25, 60.4, 1], [4.3, 61.6, 1], [4.35, 60.8, 1], [4.4, 60.8, 1], [4.45, 60.8, 1], [4.5, 60.4, 1], [4.55, 60.8, 1], [4.6, 60.8, 1], [4.75, 60.3, 1], [4.8, 60.4, 1], [4.85, 60.8, 1], [4.901, 60.8, 1], [4.95, 61.2, 1], [5.0, 59.9, 1], [5.05, 60.4, 1], [5.1, 60.8, 1], [5.15, 60.4, 1], [5.2, 60.8, 1], [5.35, 59.9, 1], [5.4, 60.8, 1], [5.45, 60.8, 1], [5.6, 60.4, 1], [5.65, 61.7, 1], [5.8, 60.8, 1], [5.85, 60.8, 1], [5.9, 60.8, 1], [5.95, 60.8, 1], [6.0, 60.8, 1], [6.05, 60.8, 1], [6.1, 60.3, 1], [6.15, 60.4, 1], [6.2, 61.2, 1], [6.25, 61.2, 1], [6.3, 60.8, 1], [6.35, 60.8, 1], [6.4, 61.2, 1], [6.45, 60.8, 1], [6.5, 60.8, 1], [6.55, 60.3, 1], [6.6, 60.8, 1], [6.65, 61.2, 1], [6.7, 61.7, 1], [6.75, 60.8, 1], [6.8, 60.3, 1], [6.85, 60.8, 1], [6.9, 60.3, 1], [6.95, 60.8, 1], [7.0, 60.4, 1], [7.05, 60.3, 1], [7.1, 60.8, 1], [7.15, 61.2, 1], [7.2, 60.4, 1], [7.25, 60.8, 1], [7.3, 60.8, 1], [7.35, 60.8, 1], [7.4, 59.9, 1], [7.45, 60.8, 1], [7.6, 60.4, 1], [7.65, 60.3, 1], [7.7, 60.8, 1], [7.75, 60.8, 1], [7.8, 61.7, 1], [7.85, 59.9, 1], [7.9, 61.2, 1], [7.95, 60.4, 1], [8.0, 60.4, 1], [8.05, 60.4, 1], [8.101, 60.3, 1], [8.15, 60.3, 1], [8.2, 60.8, 1], [8.25, 61.2, 1], [8.3, 60.4, 1], [8.35, 60.8, 1], [8.4, 60.8, 1], [8.75, 60.4, 1], [8.8, 60.4, 1], [8.85, 60.8, 1], [8.9, 59.9, 1], [8.95, 60.8, 1], [9.0, 60.8, 1], [9.35, 60.8, 1], [9.4, 60.4, 1], [9.45, 60.8, 1], [9.5, 60.8, 1], [9.55, 60.4, 1], [9.6, 60.8, 1], [9.65, 59.9, 1], [9.7, 60.3, 1], [9.75, 60.8, 1], [9.9, 60.8, 1], [9.95, 60.4, 1], [10.0, 60.8, 1], [10.05, 60.8, 1], [10.1, 60.8, 1], [10.15, 60.4, 1], [10.2, 60.8, 1], [10.25, 60.8, 1], [10.3, 60.4, 1], [10.35, 60.4, 1], [10.4, 60.3, 1], [10.45, 60.8, 1], [10.6, 61.2, 1], [10.65, 60.8, 1], [10.7, 60.3, 1], [10.75, 60.8, 1], [10.8, 60.8, 1], [10.85, 60.8, 1], [11.0, 60.8, 1], [11.05, 60.8, 1], [11.1, 61.2, 1], [11.15, 60.4, 1], [11.2, 60.8, 1], [11.25, 60.4, 1], [11.301, 60.8, 1], [11.35, 60.4, 1], [11.4, 60.4, 1], [11.45, 59.9, 1], [11.5, 60.8, 1], [11.55, 60.4, 1], [11.6, 60.8, 1], [11.65, 60.8, 1], [11.7, 59.9, 1], [11.75, 60.8, 1], [11.8, 60.8, 1], [11.85, 60.4, 1], [11.9, 60.4, 1], [11.95, 60.8, 1], [12.0, 60.4, 1], [12.25, 60.8, 1], [12.3, 60.4, 1], [12.35, 59.9, 1], [12.4, 60.4, 1], [12.45, 59.9, 1], [12.5, 60.8, 1], [12.55, 60.4, 1], [12.7, 60.3, 1], [12.75, 60.8, 1], [12.8, 59.9, 1], [12.85, 60.8, 1], [12.9, 60.4, 1], [12.95, 60.8, 1], [13.0, 60.8, 1], [13.05, 60.8, 1], [13.1, 60.4, 1], [13.15, 60.4, 1], [13.2, 60.4, 1], [13.25, 60.8, 1], [13.3, 60.8, 1], [13.45, 60.8, 1], [13.5, 61.2, 1], [13.65, 60.8, 1], [13.7, 60.8, 1], [13.75, 60.3, 1], [14.0, 60.4, 1], [14.05, 60.4, 1], [14.1, 60.8, 1], [14.25, 60.4, 1], [14.4, 61.6, 1], [14.45, 60.8, 1], [14.501, 60.3, 1], [14.55, 60.8, 1], [14.6, 60.8, 1], [14.85, 60.8, 1], [15.1, 60.8, 1], [15.15, 60.4, 1], [15.2, 61.6, 1], [15.25, 60.4, 1], [15.3, 60.4, 1], [15.35, 60.8, 1], [15.4, 61.2, 1], [15.55, 60.8, 1], [15.8, 60.4, 1], [15.85, 60.4, 1], [15.9, 60.8, 1], [15.95, 60.8, 1], [16.0, 60.3, 1], [16.05, 60.8, 1], [16.1, 60.8, 1], [16.15, 60.4, 1], [16.2, 60.4, 1], [16.25, 60.8, 1], [16.3, 60.7, 1], [16.35, 60.8, 1], [16.4, 61.2, 1], [16.45, 60.7, 1], [16.5, 60.3, 1], [16.55, 60.8, 1], [16.6, 60.4, 1], [16.65, 61.2, 1], [16.7, 60.8, 1], [16.75, 60.8, 1], [16.8, 60.8, 1], [16.85, 60.8, 1], [16.9, 60.8, 1], [16.95, 60.8, 1], [17.0, 60.8, 1], [17.05, 60.8, 1], [17.1, 60.8, 1], [17.15, 60.4, 1], [17.2, 59.9, 1], [17.35, 60.8, 1], [17.5, 60.4, 1], [17.55, 60.8, 1], [17.6, 61.6, 1], [17.65, 60.4, 1], [17.8, 61.2, 1], [17.85, 60.3, 1], [18.1, 60.4, 1], [18.15, 61.2, 1], [18.2, 61.2, 1], [18.25, 60.4, 1], [18.3, 60.8, 1], [18.35, 60.4, 1], [18.5, 60.4, 1], [18.55, 60.8, 1], [18.6, 60.8, 1], [18.65, 59.9, 1], [18.7, 60.8, 1], [18.75, 60.4, 1], [18.8, 60.8, 1], [18.85, 60.4, 1], [18.9, 60.8, 1], [18.95, 60.8, 1], [19.0, 60.8, 1], [19.05, 60.8, 1], [19.1, 60.8, 1], [19.25, 60.8, 1], [19.4, 60.8, 1], [19.65, 60.8, 1], [19.8, 60.4, 1], [19.85, 60.8, 1], [19.9, 60.8, 1], [19.95, 60.4, 1], [20.0, 60.4, 1], [20.05, 60.8, 1], [20.1, 60.3, 1], [20.15, 60.4, 1], [20.2, 60.4, 1], [20.35, 59.9, 1], [20.4, 60.8, 1], [20.45, 60.4, 1], [20.5, 60.4, 1], [20.55, 60.4, 1], [20.6, 60.8, 1], [20.65, 60.4, 1], [20.7, 60.8, 1], [20.75, 60.8, 1], [20.8, 60.4, 1], [20.85, 59.9, 1], [20.901, 60.4, 1], [20.95, 60.8, 1], [21.0, 60.8, 1], [21.05, 60.4, 1], [21.1, 60.4, 1], [21.15, 60.4, 1], [21.2, 59.9, 1], [21.25, 59.9, 1], [21.3, 60.8, 1], [21.35, 59.9, 1], [21.4, 60.4, 1], [21.45, 60.8, 1], [21.5, 60.4, 1], [21.55, 60.4, 1], [21.6, 60.8, 1], [21.65, 59.9, 1], [21.7, 60.8, 1], [21.75, 61.2, 1], [21.9, 60.8, 1], [21.95, 60.8, 1], [22.0, 60.8, 1], [22.05, 60.8, 1], [22.1, 60.3, 1], [22.15, 60.8, 1], [22.2, 60.4, 1], [22.25, 60.8, 1], [22.3, 60.8, 1], [22.35, 60.4, 1], [22.4, 60.8, 1], [22.45, 60.8, 1], [22.5, 60.8, 1], [22.55, 60.8, 1], [22.6, 60.4, 1], [22.65, 60.4, 1], [22.7, 60.4, 1], [22.75, 60.4, 1], [22.8, 60.8, 1], [22.85, 59.9, 1], [22.9, 60.4, 1], [22.95, 60.4, 1], [23.0, 60.4, 1], [23.05, 60.8, 1], [23.1, 60.8, 1], [23.15, 60.4, 1], [23.2, 60.4, 1], [23.25, 60.8, 1], [23.3, 61.2, 1], [23.35, 60.8, 1], [23.4, 60.8, 1], [23.45, 60.8, 1], [23.5, 61.2, 1], [23.55, 61.2, 1], [23.6, 60.8, 1], [23.65, 60.8, 1], [23.7, 60.8, 1], [23.75, 60.8, 1], [23.8, 60.3, 1], [23.85, 60.4, 1], [23.9, 60.8, 1], [23.95, 60.8, 1], [24.0, 60.8, 1], [24.05, 60.8, 1], [24.101, 60.3, 1], [24.15, 60.8, 1], [24.2, 59.9, 1], [24.25, 60.8, 1], [24.3, 60.4, 1], [24.35, 60.4, 1], [24.4, 60.4, 1], [24.45, 60.4, 1], [24.5, 60.8, 1], [24.55, 60.8, 1], [24.6, 60.8, 1], [24.65, 61.2, 1], [24.8, 61.2, 1], [24.85, 60.8, 1], [24.9, 60.4, 1], [24.95, 60.8, 1], [25.0, 59.9, 1], [25.05, 59.9, 1], [25.1, 60.4, 1], [25.15, 60.8, 1], [25.2, 60.8, 1], [25.25, 60.8, 1], [25.3, 60.8, 1], [25.35, 60.8, 1], [25.4, 60.8, 1], [25.45, 61.2, 1], [25.5, 60.4, 1], [25.55, 60.0, 1], [25.6, 59.9, 1], [25.65, 60.8, 1], [25.7, 60.8, 1], [25.75, 60.8, 1], [25.8, 60.8, 1], [25.85, 60.4, 1], [25.9, 59.9, 1], [25.95, 60.8, 1], [26.0, 61.2, 1], [26.05, 60.0, 1], [26.1, 60.8, 1], [26.15, 60.8, 1], [26.2, 59.9, 1], [26.25, 60.4, 1], [26.3, 60.8, 1], [26.45, 61.2, 1], [26.5, 61.2, 1], [26.55, 61.2, 1], [26.6, 61.2, 1], [26.65, 61.2, 1], [26.7, 60.7, 1], [26.75, 60.4, 1], [26.8, 61.2, 1], [26.85, 60.8, 1], [26.9, 59.9, 1], [26.95, 60.8, 1], [27.0, 61.2, 1], [27.05, 59.9, 1], [27.1, 60.8, 1], [27.15, 60.4, 1], [27.2, 60.8, 1], [27.25, 60.8, 1], [27.301, 60.4, 1], [27.35, 59.9, 1], [27.4, 60.4, 1], [27.45, 60.8, 1], [27.6, 60.8, 1], [27.65, 60.4, 1], [27.7, 60.8, 1], [27.75, 60.3, 1], [27.8, 60.8, 1], [27.85, 60.8, 1], [27.9, 60.8, 1], [27.95, 59.9, 1], [28.0, 59.9, 1], [28.05, 60.8, 1], [28.1, 60.8, 1], [28.15, 60.8, 1], [28.2, 60.4, 1], [28.25, 59.9, 1], [28.3, 60.8, 1], [28.35, 60.8, 1], [28.4, 60.4, 1], [28.45, 60.8, 1], [28.5, 60.8, 1], [28.55, 60.8, 1], [28.6, 60.4, 1], [28.65, 60.4, 1], [28.7, 60.4, 1], [28.75, 60.8, 1], [28.8, 60.8, 1], [28.85, 60.4, 1], [28.9, 61.2, 1], [28.95, 60.8, 1], [29.0, 60.3, 1], [29.05, 60.8, 1], [29.1, 61.2, 1], [29.15, 60.8, 1], [29.2, 60.8, 1], [29.25, 60.8, 1], [29.3, 60.8, 1], [29.35, 60.4, 1], [29.4, 60.8, 1], [29.45, 60.8, 1], [29.5, 60.4, 1], [29.55, 60.8, 1], [29.6, 60.8, 1], [29.65, 61.2, 1], [29.7, 60.4, 1], [29.75, 60.4, 1], [29.8, 60.8, 1], [29.85, 59.9, 1], [29.9, 60.4, 1], [29.95, 60.8, 1], [30.0, 60.4, 1], [30.05, 59.9, 1], [30.1, 60.8, 1], [30.15, 60.4, 1], [30.2, 60.8, 1], [30.25, 60.8, 1], [30.3, 59.9, 1], [30.35, 60.4, 1], [30.4, 60.4, 1], [30.45, 60.8, 1], [30.501, 60.8, 1], [30.55, 60.8, 1], [30.6, 59.9, 1], [30.65, 60.8, 1], [30.7, 60.4, 1], [30.75, 60.4, 1], [30.8, 60.8, 1], [30.95, 60.4, 1], [31.1, 60.8, 1], [31.15, 60.8, 1], [31.2, 60.8, 1], [31.25, 60.8, 1], [31.3, 59.9, 1], [31.35, 60.0, 1], [31.4, 60.4, 1], [31.45, 60.4, 1], [31.5, 59.9, 1], [31.55, 60.4, 1], [31.6, 60.4, 1], [31.65, 59.9, 1], [31.7, 59.9, 1], [31.75, 60.4, 1], [31.8, 60.4, 1], [31.85, 60.4, 1], [31.9, 60.8, 1], [31.95, 60.4, 1], [32.0, 60.8, 1], [32.05, 60.8, 1], [32.1, 60.8, 1], [32.15, 60.8, 1], [32.5, 60.8, 1], [32.55, 60.8, 1], [32.7, 60.8, 1], [32.85, 60.8, 1], [33.1, 60.8, 1], [33.15, 60.8, 1], [33.4, 60.8, 1], [33.45, 61.6, 1], [33.701, 60.8, 1], [33.75, 60.4, 1], [33.9, 60.4, 1], [33.95, 60.8, 1], [34.0, 60.8, 1], [34.05, 60.3, 1], [34.1, 60.4, 1], [34.15, 60.8, 1], [34.2, 60.4, 1], [34.25, 60.4, 1], [34.3, 60.8, 1], [34.35, 60.8, 1], [34.5, 60.4, 1], [34.55, 60.8, 1], [34.7, 60.8, 1], [34.75, 60.8, 1], [34.8, 60.4, 1], [34.85, 60.4, 1], [34.9, 60.8, 1], [35.05, 60.8, 1], [35.1, 60.4, 1], [35.15, 60.4, 1], [35.3, 61.2, 1], [35.45, 60.8, 1], [35.5, 61.2, 1], [35.75, 60.8, 1], [35.8, 60.8, 1], [35.85, 60.7, 1], [35.9, 61.2, 1], [35.95, 61.2, 1], [36.1, 61.2, 1], [36.15, 60.8, 1], [36.2, 60.4, 1], [36.25, 60.4, 1], [36.3, 59.9, 1], [36.35, 60.8, 1], [36.4, 60.8, 1], [36.45, 60.8, 1], [36.5, 60.7, 1], [36.55, 60.8, 1], [36.6, 60.4, 1], [36.65, 59.9, 1], [36.7, 60.8, 1], [36.75, 60.8, 1], [36.8, 60.8, 1], [36.85, 60.8, 1], [36.901, 59.9, 1], [36.95, 60.8, 1], [37.0, 60.8, 1], [37.05, 60.8, 1], [37.1, 60.8, 1], [37.15, 60.8, 1], [37.2, 59.9, 1], [37.25, 60.3, 1], [37.3, 61.2, 1], [37.35, 60.4, 1], [37.4, 60.8, 1], [37.45, 61.2, 1], [37.5, 60.8, 1], [37.65, 60.8, 1], [37.9, 60.8, 1], [38.15, 60.8, 1], [38.2, 61.2, 1], [38.25, 60.8, 1], [38.4, 60.8, 1], [38.45, 60.8, 1], [38.5, 60.4, 1], [38.55, 60.8, 1], [38.7, 60.8, 1], [38.75, 61.6, 1], [38.8, 60.8, 1], [38.85, 60.4, 1], [38.9, 60.8, 1], [38.95, 60.8, 1], [39.0, 60.8, 1], [39.05, 60.8, 1], [39.2, 60.8, 1], [39.55, 61.6, 1], [40.0, 60.3, 1], [40.05, 61.6, 1], [40.101, 60.8, 1], [40.15, 61.2, 1], [40.2, 60.8, 1], [40.25, 60.8, 1], [40.6, 60.8, 1], [41.05, 60.8, 1], [41.1, 60.8, 1], [41.15, 60.8, 1], [41.2, 60.8, 1], [41.25, 60.8, 1], [41.4, 60.8, 1], [41.45, 61.2, 1], [41.5, 60.4, 1], [41.55, 60.4, 1], [41.6, 60.8, 1], [41.65, 60.4, 1], [41.7, 60.8, 1], [41.85, 61.7, 1], [41.9, 60.7, 1], [41.95, 60.8, 1], [42.1, 60.8, 1], [42.15, 60.8, 1], [42.2, 60.4, 1], [42.25, 60.8, 1], [42.3, 60.8, 1], [42.55, 60.8, 1], [42.6, 60.8, 1], [42.65, 60.4, 1], [42.8, 60.4, 1], [42.85, 60.4, 1], [42.9, 60.4, 1], [42.95, 60.4, 1], [43.0, 60.4, 1], [43.05, 60.4, 1], [43.1, 59.9, 1], [43.15, 60.8, 1], [43.2, 60.8, 1], [43.25, 59.9, 1], [43.301, 60.3, 1], [43.35, 60.8, 1], [43.4, 60.4, 1], [43.45, 61.7, 1], [43.5, 60.4, 1], [43.55, 60.4, 1], [43.6, 60.8, 1], [43.65, 60.4, 1], [43.7, 60.4, 1], [43.85, 60.8, 1], [43.9, 60.8, 1], [43.95, 61.2, 1], [44.2, 60.4, 1], [44.25, 60.8, 1], [44.3, 62.1, 1], [44.45, 60.8, 1], [44.5, 60.4, 1], [44.55, 61.2, 1], [44.6, 60.8, 1], [44.65, 60.8, 1], [44.8, 60.4, 1], [44.85, 60.8, 1], [44.9, 60.4, 1], [45.45, 60.4, 1], [45.5, 60.8, 1], [45.65, 60.8, 1], [45.8, 60.4, 1], [45.85, 59.9, 1], [45.9, 60.8, 1], [46.05, 59.9, 1], [46.1, 59.9, 1], [46.15, 60.8, 1], [46.2, 60.8, 1], [46.25, 60.4, 1], [46.3, 60.4, 1], [46.35, 60.8, 1], [46.4, 60.4, 1], [46.45, 60.8, 1], [46.6, 60.8, 1], [46.65, 60.8, 1], [46.8, 60.8, 1], [46.85, 59.9, 1], [46.9, 60.8, 1], [46.95, 60.4, 1], [47.0, 60.8, 1], [47.05, 60.4, 1], [47.1, 60.8, 1], [47.15, 60.8, 1], [47.2, 60.8, 1], [47.25, 59.9, 1], [47.3, 60.3, 1], [47.35, 60.3, 1], [47.6, 60.8, 1], [47.75, 60.4, 1], [47.8, 61.7, 1], [47.85, 60.8, 1], [47.9, 60.4, 1], [47.95, 60.4, 1], [48.0, 60.8, 1], [48.05, 60.4, 1], [48.1, 60.8, 1], [48.15, 60.8, 1], [48.2, 60.4, 1], [48.25, 61.2, 1], [48.3, 61.2, 1], [48.35, 60.8, 1], [48.4, 60.8, 1], [48.45, 60.3, 1], [48.5, 60.8, 1], [48.55, 60.4, 1], [48.6, 59.9, 1], [48.65, 60.4, 1], [48.7, 60.3, 1], [48.75, 59.9, 1], [48.8, 60.8, 1], [48.85, 60.8, 1], [48.9, 59.9, 1], [48.95, 59.9, 1], [49.0, 60.3, 1], [49.05, 60.8, 1], [49.1, 60.8, 1], [49.15, 59.9, 1], [49.2, 60.4, 1], [49.25, 61.7, 1], [49.3, 59.9, 1], [49.35, 60.3, 1], [49.5, 60.3, 1], [49.55, 60.3, 1], [49.6, 60.4, 1], [49.65, 59.9, 1], [49.8, 60.3, 1], [49.85, 60.8, 1], [49.9, 60.8, 1], [49.95, 60.8, 1], [50.0, 60.8, 1], [50.05, 61.6, 1], [50.1, 60.8, 1], [50.15, 60.4, 1], [50.2, 60.8, 1], [50.25, 60.8, 1], [50.4, 60.4, 1], [50.45, 60.3, 1], [50.6, 60.8, 1], [50.65, 60.8, 1], [50.7, 60.3, 1], [50.75, 60.8, 1], [50.8, 60.8, 1], [50.85, 60.8, 1], [50.9, 59.9, 1], [50.95, 61.2, 1], [51.0, 60.8, 1], [51.05, 60.4, 1], [51.1, 60.3, 1], [51.15, 60.3, 1], [51.2, 60.8, 1], [51.25, 60.8, 1], [51.3, 60.8, 1], [51.35, 60.8, 1], [51.4, 60.8, 1], [51.45, 60.8, 1], [51.5, 60.8, 1], [51.55, 60.8, 1], [51.6, 60.8, 1], [51.65, 60.8, 1], [51.8, 60.8, 1], [51.85, 60.8, 1], [51.9, 60.8, 1], [51.95, 60.8, 1], [52.0, 60.8, 1], [52.05, 60.3, 1], [52.1, 60.8, 1], [52.15, 60.3, 1], [52.2, 60.8, 1], [52.25, 60.3, 1], [52.3, 60.4, 1], [52.35, 60.4, 1], [52.6, 60.3, 1], [52.65, 60.8, 1], [52.7, 61.2, 1], [52.95, 60.8, 1], [53.0, 59.9, 1], [53.05, 61.2, 1], [53.3, 60.8, 1], [53.45, 60.8, 1], [53.8, 61.2, 1], [53.85, 60.8, 1], [53.9, 60.8, 1], [53.95, 60.4, 1], [54.1, 60.3, 1], [54.15, 60.8, 1], [54.2, 60.4, 1], [54.25, 61.2, 1], [54.3, 60.8, 1], [54.35, 60.4, 1], [54.4, 60.8, 1], [54.55, 60.8, 1], [54.6, 60.8, 1], [54.65, 60.8, 1], [54.7, 59.9, 1], [54.75, 60.8, 1], [54.8, 60.8, 1], [54.85, 61.2, 1], [54.9, 60.8, 1], [54.95, 60.8, 1], [55.0, 60.4, 1], [55.05, 59.9, 1], [55.1, 59.9, 1], [55.15, 60.8, 1], [55.2, 60.8, 1], [55.25, 60.8, 1], [55.3, 60.8, 1], [55.35, 60.8, 1], [55.4, 60.8, 1], [55.45, 60.4, 1], [55.5, 59.9, 1], [55.55, 60.4, 1], [55.6, 60.4, 1], [55.65, 60.8, 1], [55.7, 60.4, 1], [55.75, 60.4, 1], [55.8, 59.9, 1], [55.85, 60.4, 1], [55.9, 60.4, 1], [55.95, 61.2, 1], [56.0, 60.8, 1], [56.05, 60.8, 1], [56.101, 60.8, 1], [56.15, 60.4, 1], [56.2, 60.8, 1], [56.25, 59.9, 1], [56.3, 60.4, 1], [56.35, 59.9, 1], [56.4, 60.8, 1], [56.45, 60.4, 1], [56.5, 60.4, 1], [56.65, 60.8, 1], [56.7, 60.8, 1], [56.85, 61.6, 1], [56.9, 60.8, 1], [56.95, 60.3, 1], [57.0, 60.8, 1], [57.15, 61.2, 1], [57.3, 60.4, 1], [57.45, 60.4, 1], [57.5, 60.8, 1], [57.55, 60.8, 1], [57.7, 60.4, 1], [57.75, 60.8, 1], [57.8, 60.3, 1], [57.85, 60.3, 1], [57.9, 61.2, 1], [57.95, 60.8, 1], [58.5, 60.8, 1], [58.55, 62.0, 1], [58.7, 60.8, 1], [58.85, 60.8, 1], [58.9, 60.8, 1], [58.95, 60.8, 1], [59.0, 60.8, 1], [59.05, 60.8, 1], [59.1, 60.8, 1], [59.15, 60.8, 1], [59.301, 61.2, 1], [59.35, 59.9, 1], [59.4, 60.3, 1], [59.45, 60.4, 1], [59.5, 60.4, 1], [59.55, 60.3, 1], [59.6, 60.3, 1], [59.65, 60.8, 1], [59.7, 60.4, 1], [59.75, 60.4, 1], [59.8, 60.8, 1]], "passes": [], "ignored": [{"kind": "stray echo", "start": 3.15, "median": 113.5}], "sync_sensor": null, "frozen": "d3972fa5", "dwell": 2.5, "baseline": 3.6, "lane": [15, 150]};
+const $ = id => document.getElementById(id);
+const video = $("video"), canvas = $("plot"), ctx = canvas.getContext("2d");
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL = { "STOPPED": "--orange", "PROBABLE STOP": "--amber", "NO STOP": "--blue", "STATIONARY OBJECT": "--gray" };
+const TEXT = p => ({
+  "STOPPED": `STOPPED — still ${p.still.toFixed(1)} s (verified)`,
+  "PROBABLE STOP": `PROBABLE STOP — ${p.in_view.toFixed(1)} s in view, steady distance`,
+  "NO STOP": `NO STOP — ${p.in_view.toFixed(1)} s in view`,
+  "STATIONARY OBJECT": `STATIONARY OBJECT — not counted`,
+}[p.verdict]);
+
+$("sub").textContent = `${D.file} · recorded ${D.recorded} · frozen v3 (${D.frozen}) · ` +
+  `probable stop ≥ ${D.dwell} s · baseline stop ≥ ${D.baseline} s`;
+$("role").textContent = D.role;
+$("foot").textContent = `${D.passes.length} pass(es) in this file. Ignored: ` +
+  (D.ignored.length ? D.ignored.map(i => `${i.kind} at ${i.start.toFixed(1)} s`).join(", ") : "nothing") +
+  ". Predictions come only from the sensor CSV.";
+$("syncInfo").textContent = D.sync_sensor !== null
+  ? `Sync wave in sensor data at ${D.sync_sensor.toFixed(2)} s.` : "No sync wave in this CSV: set the offset directly.";
+if (D.sync_sensor === null) { $("vsync").disabled = true; $("markBtn").disabled = true; }
+
+let offset = 0, mode = "none", dataT = 0, dataLast = null, playing = false;
+const setOffset = v => { offset = Math.round(v * 100) / 100; $("offset").value = offset; draw(); };
+$("offset").oninput = e => { offset = parseFloat(e.target.value) || 0; draw(); };
+$("vsync").oninput = e => { const v = parseFloat(e.target.value); if (!isNaN(v)) setOffset(D.sync_sensor - v); };
+$("markBtn").onclick = () => { $("vsync").value = video.currentTime.toFixed(2); setOffset(D.sync_sensor - video.currentTime); };
+document.querySelectorAll("[data-nudge]").forEach(b => b.onclick = () => setOffset(offset + parseFloat(b.dataset.nudge)));
+
+$("file").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  video.src = URL.createObjectURL(f); video.hidden = false; $("novideo").hidden = true; mode = "video";
+};
+video.onerror = () => { $("novideo").hidden = false; video.hidden = true;
+  $("novideo").textContent = "This browser can't play that video format. Try Safari, or use “Play data only”."; };
+$("dataBtn").onclick = () => {
+  if (mode !== "data") { mode = "data"; video.pause(); dataT = Math.max(0, dataT); }
+  playing = !playing; dataLast = null; $("dataBtn").textContent = playing ? "Pause data" : "Play data only";
+};
+$("restartBtn").onclick = () => { if (mode === "video") video.currentTime = 0; else { dataT = 0; dataLast = null; } shown = -1; };
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && e.target.tagName !== "INPUT") { e.preventDefault();
+    if (mode === "video") video.paused ? video.play() : video.pause(); else $("dataBtn").click(); }
+});
+
+function now() { return mode === "video" ? video.currentTime + offset : dataT; }
+
+let shown = -1;
+function updateLog(t) {
+  const done = D.passes.filter(p => p.end <= t);
+  if (done.length === shown) return;
+  shown = done.length;
+  $("log").innerHTML = done.slice().reverse().map(p =>
+    `<li><span class="tag" style="background:${css(COL[p.verdict])}">${p.verdict}</span>
+     ${p.start.toFixed(1)}–${p.end.toFixed(1)} s · ${p.median.toFixed(0)} cm<br>
+     <span style="color:var(--muted)">${TEXT(p)} · baseline: ${p.baseline.toLowerCase()}</span></li>`).join("");
+  const last = done[done.length - 1];
+  $("latest").innerHTML = last
+    ? `<span style="color:${css(COL[last.verdict])}">${TEXT(last)}</span><small>Baseline (time only): ${last.baseline.toLowerCase()}</small>`
+    : `Waiting for a road user…<small>The detector decides when each pass ends.</small>`;
+}
+
+function draw() {
+  const dpr = window.devicePixelRatio || 1, W = canvas.clientWidth, H = canvas.clientHeight;
+  if (canvas.width !== W * dpr || canvas.height !== H * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  const t = now(), span = 20, x0 = t - span * 0.8, x1 = t + span * 0.2;
+  const ymax = Math.min(400, Math.max(200, Math.ceil(Math.max(0, ...D.readings.map(r => r[1] < 380 ? r[1] : 0)) / 50) * 50));
+  const L = 48, R = 12, T = 16, B = 30;
+  const X = s => L + (s - x0) / (x1 - x0) * (W - L - R), Y = d => T + d / ymax * (H - T - B);
+  ctx.font = "12px -apple-system, sans-serif";
+  ctx.fillStyle = css("--lane"); ctx.fillRect(L, Y(D.lane[0]), W - L - R, Y(D.lane[1]) - Y(D.lane[0]));
+  ctx.strokeStyle = css("--line"); ctx.fillStyle = css("--muted"); ctx.lineWidth = 1;
+  for (let d = 0; d <= ymax; d += 50) { ctx.beginPath(); ctx.moveTo(L, Y(d)); ctx.lineTo(W - R, Y(d)); ctx.stroke();
+    ctx.textAlign = "right"; ctx.fillText(d, L - 6, Y(d) + 4); }
+  ctx.textAlign = "center";
+  for (let s = Math.ceil(x0 / 2) * 2; s <= x1; s += 2) if (s >= 0) ctx.fillText(s, X(s), H - 10);
+  ctx.save(); ctx.translate(12, T + (H - T - B) / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText("distance from sensor (cm)", 0, 0); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(L, 0, W - L - R, H - B + 4); ctx.clip();
+  for (const p of D.passes) {
+    if (p.start > t || p.end < x0) continue;
+    const done = p.end <= t, e = Math.min(p.end, t);
+    ctx.globalAlpha = done ? 0.22 : 0.10; ctx.fillStyle = done ? css(COL[p.verdict]) : css("--muted");
+    ctx.fillRect(X(p.start), T, X(e) - X(p.start), H - T - B);
+    ctx.globalAlpha = 0.35; ctx.fillStyle = css("--orange");
+    for (const [a, b] of p.runs) if (a <= t) ctx.fillRect(X(a), Y(p.median) - 14, X(Math.min(b, t)) - X(a), 28);
+    ctx.globalAlpha = 1;
+    if (done) { ctx.fillStyle = css(COL[p.verdict]); ctx.font = "bold 13px -apple-system, sans-serif";
+      ctx.textAlign = "left"; ctx.fillText(p.verdict, X(p.start) + 4, T + 16); ctx.font = "12px -apple-system, sans-serif"; }
+  }
+  for (const [s, d, bg] of D.readings) {
+    if (s > t || s < x0) continue;
+    ctx.fillStyle = bg ? css("--gray") : css("--blue"); ctx.globalAlpha = bg ? 0.5 : 1;
+    ctx.beginPath(); ctx.arc(X(s), Y(Math.min(d, ymax)), bg ? 2 : 3.2, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.restore();
+  ctx.strokeStyle = css("--ink"); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(t), T); ctx.lineTo(X(t), H - B); ctx.stroke();
+  ctx.fillStyle = css("--ink"); ctx.textAlign = "center"; ctx.fillText("now", X(t), 10);
+  $("clock").textContent = `sensor time ${Math.max(0, t).toFixed(1)} s / ${D.duration.toFixed(0)} s`;
+  updateLog(t);
+}
+
+function loop(ts) {
+  if (mode === "data" && playing) {
+    if (dataLast !== null) dataT = Math.min(D.duration, dataT + (ts - dataLast) / 1000);
+    dataLast = ts;
+  }
+  draw(); requestAnimationFrame(loop);
+}
+window.addEventListener("resize", draw);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
